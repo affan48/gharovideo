@@ -37,7 +37,7 @@ const EXCLUDE = [
   /^\.vscode\/launch\.json$/,
   /^\.claude\//,
   // browser/visual test tooling and geodata pipelines are not needed on the server
-  /^scripts\/(smoke|flows|responsive|admin-test|integration-test|screens|devdb|fetch-geodata|build-assets|final-checks|perf|dev-check|google-site-check|google-live-check|property-page-check|link-audit|authz-audit|map-health-test|fetch-cpec-geodata|build-cpec-geodata|final-content-test|final-screens|release-build|corridor-screens|regional-map-test)\.mjs$/,
+  /^scripts\/(smoke|flows|responsive|admin-test|integration-test|screens|devdb|fetch-geodata|build-assets|final-checks|perf|dev-check|google-site-check|google-live-check|property-page-check|link-audit|authz-audit|map-health-test|fetch-cpec-geodata|build-cpec-geodata|final-content-test|final-screens|release-build|corridor-screens|regional-map-test|intro-video-test)\.mjs$/,
   /^scripts\/property-page-cleanup\.mts$/,
   /^scripts\/(db-test|curve-test|sanitize-test|policy-google-drafts|snapshot-defaults)\.ts$/,
   /^FINAL-WEBSITE-INSTRUCTIONS\.md$/, // the client brief itself — not part of the website

@@ -83,6 +83,8 @@ App page → **Environment variables** → add each row (placeholders shown; det
 | `SITE_URL` | `https://gharoproperties.pk` |
 | `UPLOAD_DIR` | `/home/cpaneluser/gharo-uploads` |
 | `DB_CONNECTION_LIMIT` | `3` |
+| `MAX_VIDEO_UPLOAD_MB` | optional — default `100` (homepage drone video and other videos) |
+| `MAX_IMAGE_UPLOAD_MB` | optional — default `10` |
 | `GOOGLE_MAPS_API_KEY` / `GOOGLE_MAPS_EMBED_API_KEY` / `GOOGLE_PLACES_API_KEY` | new, domain-restricted browser keys (step 21) — optional |
 | `GOOGLE_MAPS_MAP_ID` | optional production Map ID |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `ENQUIRY_TO_EMAIL` | optional — enquiry email notifications |
@@ -153,6 +155,7 @@ DNS, email and SSL were never changed.
 2. phpMyAdmin → run `SELECT migration_name FROM _prisma_migrations;` — note which migrations exist.
 3. Import, **oldest first**, every file in `database/upgrades/` whose name is **not** in that list. The newest migration file (`20261204120000_final_content.sql`) contains content: it adds the new pages/sections, the enquiry and service fields, and applies the **guarded content upgrade** — each text is updated only while it still equals the previous release's default, so anything an administrator edited is kept. Placeholder contact values are replaced by the confirmed details or left empty.
 3b. **Then import `database/upgrades/20261209120000_regional_map_content.sql`** (regional map update — content only, no schema change, safe to import more than once; it is not listed in `_prisma_migrations`). It adds Café Imran, Big Tree Farmhouse, the Arabian Sea Country Club and the BYD – Mega Motor NEV plant (indicative) as map locations, the existing N-5 Dhabeji – Gharo route, and the chapter updates. Chapters you edited in the admin are left as they are; nothing is deleted or overwritten.
+3c. The homepage drone video (2026-12-11) needs **no SQL**. It uses the existing section and media tables. Upload the video afterwards in **Admin → Website Pages → Home → intro → Cinematic video block** (see ADMIN-GUIDE.md).
 4. Stop the app → upload the new ZIP to `gharo-app` → **Extract** (overwrite). Your environment variables and `gharo-uploads` are kept.
 5. **Run NPM Install** → **Restart**.
 6. Check the site (step 24) and the admin (step 25).
@@ -165,10 +168,17 @@ DNS, email and SSL were never changed.
 | --- | --- |
 | ZIP / extracted package | ≈ 8 MB / 28 MB |
 | Runtime dependencies (production install) | ≈ 0.94 GB (measured on Windows; Linux builds are similar) |
-| Media | grows ≈ 1–3 MB per photo (WebP master + resized variants) |
+| Media | grows ≈ 1–3 MB per photo (WebP master + resized variants); a homepage drone video ≈ 10–25 MB (keep it under 30 MB; replacing a video keeps one file, so disk use doesn't grow) |
 | npm download cache during install | up to ≈ 0.3 GB temporarily in `~/.npm` — ask the host to clear it if disk runs short **[Host]** |
 
 Running memory measured locally ≈ 100 MB idle and ≈ 370 MB peak for the Node process. The account's 1 GB covers the site; the build is never run on the server.
+
+### Video uploads on cPanel
+
+- Uploads stream straight to `UPLOAD_DIR` (`gharo-uploads`), with no conversion and no full-file buffering in memory. Peak memory stays low and the files survive restarts and redeployments.
+- Videos are served by the app from `/media/videos/…` with HTTP Range support (seeking, partial downloads) and a 1-hour browser cache.
+- The default limit is 100 MB (`MAX_VIDEO_UPLOAD_MB`). With 2.3 GB of disk, a 10–25 MB H.264 MP4 is recommended. Delete unused videos in the Media Library.
+- If a large upload fails with *Network error* or *HTTP 413* even though it is under the limit, the web server in front of Node has a smaller request-body limit **[Host]**. Ask the host to allow at least 100 MB (Apache `LimitRequestBody`, or LiteSpeed *Max Request Body Size*), or upload a smaller file.
 
 ## Troubleshooting
 

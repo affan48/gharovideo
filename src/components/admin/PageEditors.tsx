@@ -198,13 +198,26 @@ export function SectionEditor({ id, type, content, previewPath }: { id: string; 
           submitLabel="Save draft"
           save={(v) => saveSectionDraft(id, v)}
           afterSave={() => setFrameKey((k) => k + 1)}
-          extraActions={() => (
+          extraActions={(v) => (
             <>
               <Button type="button" variant="secondary" onClick={() => setDevice(device ? null : "desktop")}>
                 {device ? "Hide preview" : "Preview"}
               </Button>
-              <Button type="button" variant="secondary" disabled={pending} onClick={() => exec(() => publishSection(id))}>
-                Publish
+              {/* saves the form first, so unsaved edits (e.g. a just-uploaded video) are never lost on publish */}
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={pending}
+                onClick={() =>
+                  exec(async () => {
+                    const saved = await saveSectionDraft(id, v);
+                    if (!saved.ok) return saved;
+                    setFrameKey((k) => k + 1);
+                    return publishSection(id);
+                  })
+                }
+              >
+                Save &amp; publish
               </Button>
             </>
           )}

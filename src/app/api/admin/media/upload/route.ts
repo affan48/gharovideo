@@ -47,14 +47,15 @@ export async function POST(req: Request) {
       return k ? limit(k) : null;
     });
   } catch (e) {
-    if (e instanceof UploadTooLarge) return bad("File exceeds the size limit for its type.", 413);
+    if (e instanceof UploadTooLarge) return bad(`File exceeds the size limit (images ${sizeLimitMb("MAX_IMAGE_UPLOAD_MB", 10) / 1048576} MB, videos ${sizeLimitMb("MAX_VIDEO_UPLOAD_MB", 100) / 1048576} MB).`, 413);
     return bad((e as Error).message === "Unsupported file type" ? "Unsupported file type. Use JPG, PNG, WebP, AVIF, SVG, MP4, WebM or GLB." : "Upload failed.");
   }
   const { file } = parsed;
   if (!file) return bad("No file received.");
   const m = meta.safeParse(parsed.fields);
   const kind = classify(file.name, file.mime);
-  const cleanup = () => rm(file.tmp, { force: true });
+  // retried + non-fatal: on Windows a just-closed file can stay locked for a moment (EBUSY)
+  const cleanup = () => rm(file.tmp, { force: true, maxRetries: 5, retryDelay: 150 }).catch(() => {});
   if (!m.success || !kind) {
     await cleanup();
     return bad("Invalid upload.");
@@ -90,7 +91,7 @@ export async function POST(req: Request) {
   try {
     if (!resolveSafe(storagePath)) throw new Error("Invalid storage path");
     if (kind === "image") {
-      const img = sharp(file.tmp, { failOn: "error", limitInputPixels: 50_000_000 /* ≈ 48 MP phone photos; bounds decode memory */ }).rotate();
+      const img = sharp(await readFile(file.tmp), { failOn: "error", limitInputPixels: 50_000_000 /* ≈ 48 MP phone photos; bounds decode memory */ }).rotate();
       const info = await img.metadata();
       if (!info.width || !info.height) throw new Error("Not a valid image");
       const master = await img.clone().resize({ width: Math.min(2560, info.width), withoutEnlargement: true }).webp({ quality: 82 }).toBuffer({ resolveWithObject: true });

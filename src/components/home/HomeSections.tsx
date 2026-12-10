@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap";
-import { Counter, Eyebrow, ImageReveal, Reveal, RevealText } from "@/components/ui/Reveal";
+import { Counter, Eyebrow, Reveal, RevealText } from "@/components/ui/Reveal";
 import MagneticButton from "@/components/ui/MagneticButton";
 import MiniCorridor from "@/components/ui/MiniCorridor";
 import PropertyCard from "@/components/properties/PropertyCard";
 import LandExplorerLazy from "@/components/explorer/LandExplorerLazy";
+import CinematicVideo from "@/components/home/CinematicVideo";
 import type { ExplorerItem } from "@/lib/explorer";
 import type { Property, Service } from "@/data/types";
 import { headlineLines, type SectionContent } from "@/lib/content/schema";
@@ -70,9 +71,11 @@ export function PerspectiveSection({ content: c, n = "02" }: { content: SectionC
           </Reveal>
         )}
         <div className="col-span-12 grid grid-cols-12 gap-4 md:gap-6">
-          {c.image && <ImageReveal src={c.image} alt={c.imageAlt} className="col-span-12 aspect-[16/10] md:col-span-8 md:aspect-[16/8]" sizes="(min-width: 768px) 66vw, 100vw" />}
-          <div className="col-span-12 flex flex-col justify-between gap-8 md:col-span-4">
-            {c.image2 && <ImageReveal src={c.image2} alt={c.image2Alt} className="hidden aspect-[4/3] md:block" sizes="33vw" />}
+          {/* one wide cinematic media block: admin-uploaded drone video, or the fallback image until one is published */}
+          {(c.video || c.image) && (
+            <CinematicVideo video={c.video} poster={c.thumbnail} fallback={c.image} alt={c.imageAlt} title={c.videoTitle} className="col-span-12 aspect-video md:aspect-[21/9]" />
+          )}
+          <div className="col-span-12 md:col-span-6 md:col-start-7 lg:col-span-4 lg:col-start-9">
             {c.showCounters && (
               <dl className="grid grid-cols-2 gap-6 border-t hairline pt-6">
                 <div>

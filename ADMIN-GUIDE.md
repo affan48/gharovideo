@@ -36,7 +36,7 @@ Permissions are checked on the server for every page, action, upload and downloa
 2. Open a page to see its sections. Drag to reorder, toggle visibility, add or duplicate sections.
 3. Open a section, edit, and click **Save draft**. Drafts are visible only to signed-in staff.
 4. **Preview** shows the draft at desktop, tablet and mobile widths (or use *Preview draft ↗* on the page to browse the whole site with drafts).
-5. **Publish** makes it live immediately and stores a revision. *Publish all changes* on the page publishes every changed section.
+5. **Save & publish** saves the form and makes it live immediately, storing a revision. *Publish all changes* on the page publishes every changed section.
 6. **Revision history** (bottom of a section) restores any earlier published version into the draft — review and publish it again.
 
 Changing a page's URL automatically creates a permanent redirect from the old address.
@@ -56,6 +56,33 @@ Changing a page's URL automatically creates a permanent redirect from the old ad
 `/about` now redirects to Why Gharo? and `/map` to Location Intelligence. `/rent` remains available as a secondary page (not in the menu). The homepage section numbers (01, 02 …) follow the saved order automatically.
 
 **Copy placeholders:** in the introduction, Overseas trust statement and similar fields you can type `{established}` (→ 2003) and `{years}` (→ years since then, calculated automatically).
+
+### Homepage drone video — Section 02 “A Different Perspective”
+
+Section 02 has **one wide cinematic media block** below the credibility points. It shows the fallback image until a video is published. The video is muted, loops, and plays only while it is on screen.
+
+**To upload or replace the video:**
+
+1. **Admin → Website Pages → Home**, then open the section **intro** (“A Different Perspective / Land Is Only The Beginning”). Or go to **Sections** and open it there.
+2. Scroll to **Cinematic video block**.
+3. Under **Drone video (MP4 / WebM)**, click **Choose from library** (or **Change** to replace it). Drop the file into the box or click it to pick the file. A progress bar shows the upload. When the upload finishes, the dialog closes and a playable preview appears under the field. A video that is already in the Media Library can simply be clicked.
+4. Optional: under **Poster image (optional)**, upload a still frame. It is shown while the video loads. Without one, the **Fallback image** is used.
+5. Fill in **Image / video description** and **Video title** (for screen readers).
+6. Click **Save draft**, then **Preview** (desktop / tablet / mobile) to check it.
+7. Click **Save & publish**. The homepage updates straight away. No rebuild or redeployment is needed.
+
+**To remove the video:** click **Remove** under *Drone video*, then **Save & publish**. The homepage goes back to the fallback image. The file stays in the Media Library, where you can delete it once nothing uses it.
+
+**File requirements**
+
+| | |
+| --- | --- |
+| Formats | **MP4 (H.264 video, AAC or no audio) recommended**; WebM (VP8/VP9) also accepted. MOV, AVI, MKV and YouTube/Vimeo links are not used in this block. |
+| Maximum size | **100 MB** by default (server setting `MAX_VIDEO_UPLOAD_MB`). Larger files are refused with a message. |
+| Recommended | **1920 × 1080**, 24–30 fps, **15–30 s loop**, about **4–6 Mbit/s** → typically **10–25 MB**. Remove the audio track (it is never played). Wide shots crop well: the block is 21:9 on desktop and 16:9 on phones, so keep the subject near the centre. |
+| How to prepare | e.g. HandBrake → preset *Web / Creator 1080p30*, video codec H.264, “Web Optimized” ticked, audio track removed. The server does not convert videos, so upload the web-ready file. |
+
+Visitors who have reduced motion turned on see the still image with a *Play video* button. If a video cannot load, the fallback image is shown instead.
 
 ### Documentation & transfer assistance (Home)
 
@@ -134,7 +161,7 @@ Map provider (Google or open-data only), default camera and per-page map behavio
 
 ## Media Library
 
-- Drag and drop or click to upload: JPG, PNG, WebP, AVIF, SVG, MP4, WebM and GLB. Size limits are set on the server (images 10 MB and video 100 MB by default).
+- Drag and drop or click to upload: JPG, PNG, WebP, AVIF, SVG, MP4, WebM and GLB. Size limits are set on the server (images 10 MB and video 100 MB by default). A progress bar shows the upload, and a wrong format or a file over the limit is refused with a message before it is uploaded.
 - Images are converted to WebP with responsive sizes; SVGs are cleaned of scripts. Scripts, PHP, HTML and executable files are always rejected, and every file's content is checked against its type.
 - **Replace** swaps a file but keeps its address, so every page using it updates (visitors whose browser cached the old copy see the new one within an hour).
 - A file that is still used somewhere (page, listing, setting, location…) **can't be deleted** — the library tells you where it is used.

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { apiStaff } from "@/lib/admin/api";
 import { db } from "@/lib/db";
 import { row } from "@/lib/rows";
+import { sizeLimitMb } from "@/lib/media/storage";
 import type { Prisma } from "@/generated/prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -23,5 +24,5 @@ export async function GET(req: Request) {
     db().mediaAsset.findMany({ where, orderBy: { createdAt: "desc" }, skip: page * 48, take: 48, include: { _count: { select: { references: true } } } }),
     db().mediaAsset.count({ where }),
   ]);
-  return NextResponse.json({ items: items.map((i) => ({ ...row(i), path: i.storagePath, references: i._count.references })), count }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ items: items.map((i) => ({ ...row(i), path: i.storagePath, references: i._count.references })), count, limits: { imageMb: sizeLimitMb("MAX_IMAGE_UPLOAD_MB", 10) / 1048576, videoMb: sizeLimitMb("MAX_VIDEO_UPLOAD_MB", 100) / 1048576 } }, { headers: { "Cache-Control": "no-store" } });
 }

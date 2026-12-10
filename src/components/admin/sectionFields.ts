@@ -102,12 +102,17 @@ export function sectionFields(type: SectionType): FieldSpec[] {
         area("description", "Second paragraph", 3, tokensHint),
         text("statement", "Supporting statement (e.g. Local Experience. Informed Decisions.)"),
         simpleItems("Credibility points", false, 8, tokensHint),
-        media("image", "Primary image"),
-        text("imageAlt", "Primary image alt"),
-        media("image2", "Secondary image"),
-        text("image2Alt", "Secondary image alt"),
         { name: "showCounters", label: "Show measured corridor distances", type: "toggle" },
-        ...video,
+        H(
+          "cinematic",
+          "Cinematic video block",
+          "One wide video below the credibility points: muted, looping, plays only while on screen. Upload an MP4 (H.264, 1920×1080, ideally under 25 MB) or WebM. Until a video is set, the fallback image is shown. Remove the video to return to the image. Save the draft, preview it, then publish."
+        ),
+        media("video", "Drone video (MP4 / WebM)", "video", "Uploaded files only; YouTube/Vimeo links are not used here."),
+        media("thumbnail", "Poster image (optional)", "image", "Shown while the video loads. Falls back to the image below."),
+        media("image", "Fallback image", "image", "Shown when no video is set, for reduced-motion visitors, or if the video cannot play."),
+        text("imageAlt", "Image / video description (accessibility)"),
+        text("videoTitle", "Video title (accessibility)"),
       ];
     case "connectivity":
       return [...headline, area("subheadline", "Description", 2), ...cta(true), { name: "heading-ch", label: "Chapters", type: "heading", hint: "Chapter titles, facts and cameras are edited in Maps → Regional Connectivity → Connectivity chapters." }];
