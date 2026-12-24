@@ -96,7 +96,8 @@ jobs:
           mkdir -p /tmp/verify /tmp/uploads && chmod 777 /tmp/uploads
           unzip -q gharo-properties-standalone-cpanel-linux.zip -d /tmp/verify
           echo "$(du -sb /tmp/verify | cut -f1) bytes, $(find /tmp/verify -type f | wc -l) files" | tee "$RUNNER_TEMP/extracted.txt"
-          docker run -d --name app --network host --memory=1g --memory-swap=1g --cpus=1 \
+          # run as the normal (non-root) runner user, like a cPanel account
+          docker run -d --name app --network host --memory=1g --memory-swap=1g --cpus=1 --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v /tmp/verify:/app -v /opt/node20:/opt/node:ro -v /tmp/uploads:/tmp/uploads -w /app \
             -e DATABASE_URL=mysql://root:ci-root-only@127.0.0.1:3306/gharo_test \
             -e AUTH_SECRET=ci-only-auth-secret-0123456789abcdefghijklmnop \
@@ -106,7 +107,7 @@ jobs:
           ok=0; for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3200/ && { ok=1; break; }; sleep 1; done
           docker logs app 2>&1 | tail -15
           [ "$ok" = 1 ] || { echo "::error::server did not answer on 127.0.0.1:3200"; exit 1; }
-          docker exec app sh -c 'ldd --version | head -1; cat /etc/redhat-release; /opt/node/bin/node -v' | tee "$RUNNER_TEMP/runtime.txt"
+          docker exec app sh -c 'ldd --version | head -1; cat /etc/redhat-release; /opt/node/bin/node -v; echo "uid=$(id -u) (non-root)"' | tee "$RUNNER_TEMP/runtime.txt"
           docker exec -w /app/app app /opt/node/bin/node -e 'require("sharp")({create:{width:64,height:64,channels:3,background:"#B9A17C"}}).webp().toBuffer().then(b=>console.log("sharp/libvips OK on Linux:",b.length,"bytes"))' | tee "$RUNNER_TEMP/sharp.txt"
           # background memory sampler (cgroup of the 1 GB container)
           (while docker inspect app >/dev/null 2>&1; do docker stats --no-stream --format '{{.MemUsage}}' app >> "$RUNNER_TEMP/mem-samples.txt"; sleep 2; done) &
