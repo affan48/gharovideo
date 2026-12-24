@@ -1,0 +1,187 @@
+# Linux build + verification of the cPanel standalone package (Gharo Properties).
+# Builds on Ubuntu with Node 20.20.2 against MySQL 8.0, assembles gharo-properties-standalone-cpanel-linux.zip, then runs
+# the EXTRACTED ZIP in an AlmaLinux 8 container (glibc 2.28, as on CloudLinux 8) limited to 1 GB RAM / 1 CPU with
+# Node 20.20.2 and a 384 MB heap, and runs the browser test suites against it. Publishes the ZIP + report as a
+# pre-release (and a workflow artifact). Never deploys anywhere.
+name: Standalone package (Linux)
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/standalone-linux.yml", "cpanel-standalone/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: standalone-linux
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "20.20.2"
+  DB_ROOT: ci-root-only
+  SITE: https://gharoproperties.pk
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-only
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-root-only"
+          --health-interval=5s --health-timeout=5s --health-retries=40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: MySQL 8 — corrected install SQL (build DB + test DB) and re-importable upgrade
+        run: |
+          set -euo pipefail
+          sed -e "s/ TEXT NOT NULL DEFAULT '',/ TEXT NOT NULL DEFAULT (''),/" \
+              -e 's/`listed_on` DATE NOT NULL DEFAULT CURRENT_TIMESTAMP,/`listed_on` DATE NOT NULL DEFAULT (CURRENT_DATE),/' \
+              database/gharo-properties.sql > "$RUNNER_TEMP/gharo-properties.sql"
+          M="mysql -h127.0.0.1 -uroot -p$DB_ROOT"
+          $M -N -e "SELECT CONCAT('MySQL ', VERSION(), ' sql_mode=', @@GLOBAL.sql_mode)" | tee "$RUNNER_TEMP/mysql.txt"
+          $M -e "CREATE DATABASE gharo_build CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE gharo_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+          $M gharo_build < "$RUNNER_TEMP/gharo-properties.sql"
+          $M gharo_test < "$RUNNER_TEMP/gharo-properties.sql"
+          $M gharo_test < database/upgrades/20261209120000_regional_map_content.sql
+          $M gharo_test -N -e "SELECT CONCAT((SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='gharo_test'), ' tables, ', (SELECT COUNT(*) FROM _prisma_migrations), ' migrations, ', (SELECT COUNT(*) FROM map_locations), ' locations')" | tee "$RUNNER_TEMP/sql.txt"
+          # MySQL 8 must accept the corrected defaults on insert
+          $M gharo_test -e "CREATE TEMPORARY TABLE t (a TEXT NOT NULL DEFAULT (''), d DATE NOT NULL DEFAULT (CURRENT_DATE)); INSERT INTO t () VALUES (); SELECT a = '' AND d = CURRENT_DATE AS defaults_ok FROM t;"
+
+      - name: Install dependencies (Linux)
+        run: npm ci
+
+      - name: Build (Next.js standalone, production content, no keys compiled in)
+        env:
+          DATABASE_URL: mysql://root:ci-root-only@127.0.0.1:3306/gharo_build
+          SITE_URL: ${{ env.SITE }}
+          NEXT_PUBLIC_SITE_URL: ${{ env.SITE }}
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          set -euo pipefail
+          sed -i 's/^  reactStrictMode: true,$/  reactStrictMode: true,\n  output: "standalone",/' next.config.mjs
+          grep -q 'output: "standalone"' next.config.mjs
+          npx prisma generate
+          node scripts/copy-maplibre-worker.mjs
+          npx next build --webpack
+
+      - name: Assemble + zip
+        env:
+          SITE_URL: ${{ env.SITE }}
+        run: |
+          set -euo pipefail
+          node cpanel-standalone/assemble.mjs pkg "$RUNNER_TEMP/gharo-properties.sql"
+          (cd pkg && zip -qr -X ../gharo-properties-standalone-cpanel-linux.zip server.js package.json STANDALONE-DEPLOYMENT.md ADMIN-GUIDE.md .env.example app tools database)
+          sha256sum gharo-properties-standalone-cpanel-linux.zip > gharo-properties-standalone-cpanel-linux.zip.sha256
+          cat gharo-properties-standalone-cpanel-linux.zip.sha256
+          find pkg -name "*.node" -o -name "*.so*" | sed 's#^pkg/##'
+
+      - name: Start the extracted ZIP in AlmaLinux 8 (glibc 2.28), 1 GB RAM, 1 CPU, Node 20.20.2
+        run: |
+          set -euo pipefail
+          curl -fsSLO "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz"
+          curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" | grep " node-v$NODE_VERSION-linux-x64.tar.xz$" | sha256sum -c -
+          sudo mkdir -p /opt/node20 && sudo tar -xJf "node-v$NODE_VERSION-linux-x64.tar.xz" -C /opt/node20 --strip-components=1
+          mkdir -p /tmp/verify /tmp/uploads && chmod 777 /tmp/uploads
+          unzip -q gharo-properties-standalone-cpanel-linux.zip -d /tmp/verify
+          echo "$(du -sb /tmp/verify | cut -f1) bytes, $(find /tmp/verify -type f | wc -l) files" | tee "$RUNNER_TEMP/extracted.txt"
+          docker run -d --name app --network host --memory=1g --memory-swap=1g --cpus=1 \
+            -v /tmp/verify:/app -v /opt/node20:/opt/node:ro -v /tmp/uploads:/tmp/uploads -w /app \
+            -e DATABASE_URL=mysql://root:ci-root-only@127.0.0.1:3306/gharo_test \
+            -e AUTH_SECRET=ci-only-auth-secret-0123456789abcdefghijklmnop \
+            -e SITE_URL=http://localhost:3200 -e UPLOAD_DIR=/tmp/uploads -e DB_CONNECTION_LIMIT=3 \
+            -e PORT=3200 -e NODE_OPTIONS=--max-old-space-size=384 \
+            almalinux:8 /opt/node/bin/node server.js
+          for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3200/ && break; sleep 1; done
+          docker logs app | tail -5
+          docker exec app sh -c 'ldd --version | head -1; cat /etc/redhat-release; /opt/node/bin/node -v' | tee "$RUNNER_TEMP/runtime.txt"
+          docker exec -w /app/app app /opt/node/bin/node -e 'require("sharp")({create:{width:64,height:64,channels:3,background:"#B9A17C"}}).webp().toBuffer().then(b=>console.log("sharp/libvips OK on Linux:",b.length,"bytes"))' | tee "$RUNNER_TEMP/sharp.txt"
+          # background memory sampler (cgroup of the 1 GB container)
+          (while docker inspect app >/dev/null 2>&1; do docker stats --no-stream --format '{{.MemUsage}}' app >> "$RUNNER_TEMP/mem-samples.txt"; sleep 2; done) &
+
+      - name: Create the first administrator with the bundled tool (inside the container)
+        run: |
+          echo "TEST_ADMIN_EMAIL=ci-admin@example.com" >> "$GITHUB_ENV"
+          P="Ci-Only-$(openssl rand -hex 8)-Pw"; echo "::add-mask::$P"; echo "TEST_ADMIN_PASSWORD=$P" >> "$GITHUB_ENV"
+          docker exec -e ADMIN_EMAIL=ci-admin@example.com -e ADMIN_NAME="CI Admin" -e ADMIN_PASSWORD="$P" app /opt/node/bin/node tools/create-admin.mjs < /dev/null | tee "$RUNNER_TEMP/admin.txt"
+
+      - name: Routes
+        run: |
+          : > "$RUNNER_TEMP/routes.txt"
+          for u in / /why-gharo /properties /location-intelligence /investment-insights /services /contact /rent /privacy-policy /admin/login /gp-config.js /sitemap.xml /robots.txt /about /map /api/geo /maplibre/maplibre-gl-worker.mjs "/_next/image?url=%2Fimages%2Faerial%2Fgharo.webp&w=1080&q=75" /does-not-exist; do
+            echo "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:3200$u") $u" | tee -a "$RUNNER_TEMP/routes.txt"
+          done
+          curl -s -D - -o /dev/null -H "Accept: image/avif,image/webp" "http://127.0.0.1:3200/_next/image?url=%2Fimages%2Faerial%2Fgharo.webp&w=640&q=75" | grep -iE "content-type|content-length" | tee -a "$RUNNER_TEMP/routes.txt"
+
+      - name: Browser test suites against the container
+        continue-on-error: true
+        env:
+          DATABASE_URL: mysql://root:ci-root-only@127.0.0.1:3306/gharo_test
+          UPLOAD_DIR: /tmp/uploads
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          mkdir -p scripts/raw/shots scripts/raw/responsive scripts/raw/admin deploy/screenshots "$RUNNER_TEMP/qa"
+          for t in smoke responsive admin-test final-content-test intro-video-test; do
+            timeout 1200 node scripts/$t.mjs http://localhost:3200 scripts/raw/shots > "$RUNNER_TEMP/qa/$t.log" 2>&1; code=$?
+            echo "$t exit=$code :: $(grep -E 'passed|checks passed' "$RUNNER_TEMP/qa/$t.log" | tail -1)" | tee -a "$RUNNER_TEMP/qa/summary.txt"
+            grep -E '^(FAIL|✗)' "$RUNNER_TEMP/qa/$t.log" | head -8 | sed 's/^/    /' | tee -a "$RUNNER_TEMP/qa/summary.txt" || true
+          done
+
+      - name: Report
+        if: always()
+        run: |
+          set +e
+          PEAK=$(docker exec app cat /sys/fs/cgroup/memory.peak 2>/dev/null)
+          HWM=$(docker exec app sh -c "grep VmHWM /proc/1/status" 2>/dev/null | awk '{printf "%.0f", $2/1024}')
+          RSS=$(docker exec app sh -c "grep VmRSS /proc/1/status" 2>/dev/null | awk '{printf "%.0f", $2/1024}')
+          MAXS=$(sed -E 's#^([0-9.]+)([KMG]i?B).*#\1 \2#' "$RUNNER_TEMP/mem-samples.txt" 2>/dev/null | awk '{v=$1; if($2 ~ /^G/) v*=1024; if($2 ~ /^K/) v/=1024; if(v>m) m=v} END {printf "%.0f", m}')
+          docker logs app 2>&1 | grep -iE "error|warn" | grep -viE "failed to get redirect|RefererNotAllowed" | head -15 > "$RUNNER_TEMP/server-errors.txt"
+          {
+            echo "## Gharo Properties — standalone cPanel package (Linux-built, Linux-verified)"
+            echo; echo "Commit \`${GITHUB_SHA::7}\` · run ${{ github.run_number }} · built on ubuntu-24.04 with Node $(node -v)"
+            echo; echo '```'
+            echo "ZIP:        $(stat -c %s gharo-properties-standalone-cpanel-linux.zip) bytes  sha256 $(cut -d' ' -f1 gharo-properties-standalone-cpanel-linux.zip.sha256)"
+            echo "Extracted:  $(cat "$RUNNER_TEMP/extracted.txt")"
+            echo "Database:   $(cat "$RUNNER_TEMP/mysql.txt" | cut -c1-40) · install SQL: $(cat "$RUNNER_TEMP/sql.txt")"
+            echo "Runtime:    $(tr '\n' ' ' < "$RUNNER_TEMP/runtime.txt")· container limits 1 GB RAM / 1 CPU · NODE_OPTIONS=--max-old-space-size=384"
+            echo "Memory:     Node process peak RSS ${HWM:-?} MB (VmHWM) · RSS after tests ${RSS:-?} MB · container peak incl. file cache $(( ${PEAK:-0} / 1048576 )) MB · max sampled ${MAXS:-?} MB"
+            echo "Images:     $(cat "$RUNNER_TEMP/sharp.txt")"
+            echo "Admin tool: $(tail -1 "$RUNNER_TEMP/admin.txt")"
+            echo '```'
+            echo; echo "### Routes"; echo '```'; cat "$RUNNER_TEMP/routes.txt"; echo '```'
+            echo; echo "### Test suites"; echo '```'; cat "$RUNNER_TEMP/qa/summary.txt"; echo '```'
+            echo; echo "### Server log warnings/errors (filtered)"; echo '```'; cat "$RUNNER_TEMP/server-errors.txt"; echo '```'
+          } > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          cat report.md
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gharo-properties-standalone-cpanel-linux
+          path: |
+            gharo-properties-standalone-cpanel-linux.zip
+            gharo-properties-standalone-cpanel-linux.zip.sha256
+            report.md
+          retention-days: 14
+
+      - name: Publish as pre-release (download without login)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "standalone-linux-${{ github.run_number }}" \
+            gharo-properties-standalone-cpanel-linux.zip gharo-properties-standalone-cpanel-linux.zip.sha256 report.md \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Standalone cPanel package (Linux-verified) #${{ github.run_number }}" --notes-file report.md

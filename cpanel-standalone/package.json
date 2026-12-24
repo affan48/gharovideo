@@ -1,0 +1,14 @@
+{
+  "name": "gharo-properties",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gharo Properties — prebuilt standalone package for cPanel. No dependencies to install: everything is in ./app.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "admin:create": "node tools/create-admin.mjs"
+  }
+}
