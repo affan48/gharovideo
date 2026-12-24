@@ -27,4 +27,9 @@ if (!process.env.UPLOAD_DIR) {
   console.warn("! UPLOAD_DIR is not set: uploads would be stored inside the app folder and lost when the package is replaced. Set UPLOAD_DIR=/home/<user>/gharo-uploads.");
 }
 
+// Next's standalone server binds to $HOSTNAME. Shells and containers often set HOSTNAME to the machine name, which
+// would bind only that interface (and not 127.0.0.1). Listen on all interfaces unless LISTEN_HOST says otherwise.
+// (Under Passenger the listen address is managed by Passenger itself.)
+process.env.HOSTNAME = process.env.LISTEN_HOST || "0.0.0.0";
+
 require("./app/server.js");
