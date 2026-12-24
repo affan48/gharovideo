@@ -122,10 +122,14 @@ App page → **Start App** (or **Restart**). Logs: `gharo-app/stderr.log` (File 
 ### 24. Verify the public website
 - The seven pages load: `/`, `/why-gharo`, `/properties`, `/location-intelligence`, `/investment-insights`, `/services`, `/contact`; `/about` and `/map` redirect to Why Gharo? / Location Intelligence.
 - Homepage: cinematic hero, Regional Connectivity map chapters 01–09 (09 = CPEC; 04 and 09 show the Dhabeji SEZ and BYD plant markers labelled "indicative" and draw the N-5 Dhabeji – Gharo link; 07 labels the whole region), Documentation section, Selected Opportunities (“New land opportunities coming soon” until listings exist), Interactive Land Explorer, services, Overseas section, footer with *Established 2003*.
+- Homepage Section 02: one wide image block below the credibility points. It stays an image until the drone video is uploaded (step 25b).
 - Footer policy links; `/sitemap.xml` lists `https://gharoproperties.pk/…`; `/robots.txt` disallows `/admin`.
 
 ### 25. Verify the admin panel
 `https://gharoproperties.pk/admin` → sign in → Dashboard, Sections Manager (Home → Overseas Pakistanis / Documentation & transfer assistance), Services, Global Settings, Maps → Regional Connectivity / Land Explorer / API Health & Usage.
+
+### 25b. Upload the homepage drone video
+Videos uploaded on the development computer are **not** in the package (media lives in `gharo-uploads`, not in the app). Upload it once on the live site: **Admin → Website Pages → Home → intro → Cinematic video block → Drone video → Choose from library** → drop the MP4 (H.264, ≤ 100 MB; 10–25 MB recommended) → wait for 100 % → optional poster image → **Save & publish**. Open the homepage, scroll to Section 02 and check that it plays. **Restart** the app → it still plays (the file is in `gharo-uploads/videos/`).
 
 ### 26. Test property uploads
 **Listings → Properties → Add**: title, coordinates (paste a Google Maps link or click the map), featured image → **Publish**. Check it on `/properties`, its page and the Land Explorer. **Restart** the app → the image still loads from `/media/…`.
@@ -184,6 +188,7 @@ Running memory measured locally ≈ 100 MB idle and ≈ 370 MB peak for the Node
 
 | Symptom | Fix |
 | --- | --- |
+| `failed to get redirect response … 127.0.0.1:9` in `stderr.log` after an admin sign-in or save | Expected and harmless. `server.js` stops Next from fetching another app on `localhost:3000` on shared servers, so Next falls back to a normal redirect. |
 | 503 / "something went wrong" | Read `gharo-app/stderr.log`; usually a missing variable (step 15) or dependencies not installed (step 16) |
 | "node_modules folder exists in the application root" | Delete `gharo-app/node_modules` → **Run NPM Install** |
 | "AUTH_SECRET must be set…" | Add a 32+ character `AUTH_SECRET` → Restart |

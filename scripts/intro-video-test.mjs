@@ -69,7 +69,9 @@ try {
       [mime, hue]
     );
   const mp4 = await makeVideo("video/mp4;codecs=avc1", 210);
-  const webm = await makeVideo("video/webm;codecs=vp8", 30);
+  // MediaRecorder occasionally returns an almost empty clip on software-rendered browsers: retry
+  let webm = "";
+  for (let i = 0; i < 4 && webm.length < 2000; i++) webm = (await makeVideo("video/webm;codecs=vp8", 30)) ?? "";
   const useMp4 = !!mp4 && mp4.length > 1000;
   const vidA = path.join(TMP, useMp4 ? "zz-test-drone-a.mp4" : "zz-test-drone-a.webm");
   fs.writeFileSync(vidA, Buffer.from(useMp4 ? mp4 : await makeVideo("video/webm;codecs=vp8", 210), "base64"));

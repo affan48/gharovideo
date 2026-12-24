@@ -10,7 +10,15 @@ const { createServer } = require("node:http");
 const next = require("next");
 
 const port = Number.parseInt(process.env.PORT || "3000", 10);
-const app = next({ dev: false, dir: __dirname });
+// Next's custom server assumes http://localhost:3000 for its internal fetch after a Server Action redirect
+// (e.g. admin sign-in), forwarding the request's cookies. On shared hosting that address may belong to another
+// account's app, so never leave it at the default:
+//  - Passenger (cPanel): the app has no reachable TCP port → point the fetch at a closed loopback port; Next then
+//    falls back to a normal client-side redirect.
+//  - plain Node: tell Next the real port so the fetch reaches this server.
+const passenger = typeof globalThis.PhusionPassenger !== "undefined"; // global defined by Passenger's Node loader
+if (passenger && !process.env.__NEXT_PRIVATE_ORIGIN) process.env.__NEXT_PRIVATE_ORIGIN = "http://127.0.0.1:9";
+const app = next(passenger || !Number.isFinite(port) ? { dev: false, dir: __dirname } : { dev: false, dir: __dirname, hostname: "127.0.0.1", port });
 const handle = app.getRequestHandler();
 
 app

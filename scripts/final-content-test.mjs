@@ -174,11 +174,13 @@ if (cred.TEST_ADMIN_EMAIL) {
     await p.fill("#f-statement", marker);
     await act("button:has-text('Save draft')");
     check("overseas draft NOT public before publishing", !text(await (await get("/")).text()).includes(marker));
-    await act("button:text-is('Publish')");
+    await act("button:text-is('Save & publish')");
+    await p.waitForTimeout(1500); // save + publish are two server actions
     check("published overseas edit appears without rebuild", text(await (await get("/")).text()).includes(marker));
     await p.fill("#f-statement", original);
     await act("button:has-text('Save draft')");
-    await act("button:text-is('Publish')");
+    await act("button:text-is('Save & publish')");
+    await p.waitForTimeout(1500); // save + publish are two server actions
     check("overseas edit reverted", !text(await (await get("/")).text()).includes(marker));
   }
   await p.goto(`${BASE}/admin/enquiries?overseas=1&country=United`, { waitUntil: "load" });

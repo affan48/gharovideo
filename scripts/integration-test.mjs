@@ -148,7 +148,7 @@ try {
   };
   const uiPublish = async (id) => {
     await page.goto(`${BASE}/admin/sections/${id}`, { waitUntil: "load" });
-    await page.click("button:text-is('Publish')");
+    await page.click("button:text-is('Save & publish')");
     await page.waitForSelector(`[role=status]:has-text("Published")`, { timeout: 20000 });
   };
   const uiPrice = async (id, type, amount) => {
