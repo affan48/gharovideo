@@ -101,7 +101,7 @@ jobs:
             -e DATABASE_URL=mysql://root:ci-root-only@127.0.0.1:3306/gharo_test \
             -e AUTH_SECRET=ci-only-auth-secret-0123456789abcdefghijklmnop \
             -e SITE_URL=http://localhost:3200 -e UPLOAD_DIR=/tmp/uploads -e DB_CONNECTION_LIMIT=3 \
-            -e PORT=3200 -e NODE_OPTIONS=--max-old-space-size=384 \
+            -e PORT=3200 -e NODE_OPTIONS=--max-old-space-size=384 -e MALLOC_ARENA_MAX=2 \
             almalinux:8 /opt/node/bin/node server.js
           ok=0; for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:3200/ && { ok=1; break; }; sleep 1; done
           docker logs app 2>&1 | tail -15
@@ -136,8 +136,10 @@ jobs:
           mkdir -p scripts/raw/shots scripts/raw/responsive scripts/raw/admin deploy/screenshots "$RUNNER_TEMP/qa"
           for t in smoke responsive admin-test final-content-test intro-video-test; do
             timeout 1200 node scripts/$t.mjs http://localhost:3200 scripts/raw/shots > "$RUNNER_TEMP/qa/$t.log" 2>&1; code=$?
-            echo "$t exit=$code :: $(grep -E 'passed|checks passed' "$RUNNER_TEMP/qa/$t.log" | tail -1)" | tee -a "$RUNNER_TEMP/qa/summary.txt"
-            grep -E '^(FAIL|✗)' "$RUNNER_TEMP/qa/$t.log" | head -8 | sed 's/^/    /' | tee -a "$RUNNER_TEMP/qa/summary.txt" || true
+            rss=$(docker exec app sh -c "grep -E 'VmRSS|VmHWM' /proc/1/status" | awk '{printf "%s %.0fMB ", $1, $2/1024}')
+            echo "$t exit=$code :: $(grep -E 'passed|checks passed' "$RUNNER_TEMP/qa/$t.log" | tail -1) :: after: $rss" | tee -a "$RUNNER_TEMP/qa/summary.txt"
+            grep -E '^(FAIL|✗)' "$RUNNER_TEMP/qa/$t.log" | head -8 | sed 's/^/    /' | tee -a "$RUNNER_TEMP/qa/summary.txt"
+            if [ "$code" != 0 ]; then grep -vE '^\s+at |^\s*$' "$RUNNER_TEMP/qa/$t.log" | tail -15 | cut -c1-200 | sed 's/^/    | /' | tee -a "$RUNNER_TEMP/qa/summary.txt"; fi
           done
 
       - name: Report
@@ -162,7 +164,7 @@ jobs:
             echo "ZIP:        $(stat -c %s gharo-properties-standalone-cpanel-linux.zip) bytes  sha256 $(cut -d' ' -f1 gharo-properties-standalone-cpanel-linux.zip.sha256)"
             echo "Extracted:  $(cat "$RUNNER_TEMP/extracted.txt")"
             echo "Database:   $(cat "$RUNNER_TEMP/mysql.txt" | cut -c1-40) · install SQL: $(cat "$RUNNER_TEMP/sql.txt")"
-            echo "Runtime:    $(tr '\n' ' ' < "$RUNNER_TEMP/runtime.txt")· container limits 1 GB RAM / 1 CPU · NODE_OPTIONS=--max-old-space-size=384"
+            echo "Runtime:    $(tr '\n' ' ' < "$RUNNER_TEMP/runtime.txt")· container limits 1 GB RAM / 1 CPU · NODE_OPTIONS=--max-old-space-size=384 · MALLOC_ARENA_MAX=2"
             echo "Memory:     Node process peak RSS ${HWM:-?} MB (VmHWM) · RSS after tests ${RSS:-?} MB · container peak incl. file cache $(( ${PEAK:-0} / 1048576 )) MB · max sampled ${MAXS:-?} MB"
             echo "Images:     $(cat "$RUNNER_TEMP/sharp.txt")"
             echo "Admin tool: $(tail -1 "$RUNNER_TEMP/admin.txt")"
