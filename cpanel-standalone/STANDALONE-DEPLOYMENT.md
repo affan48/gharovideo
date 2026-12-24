@@ -8,7 +8,7 @@ On the server you **never** run *Run NPM Install*, `npm install`, a build or Pri
 | --- | --- |
 | Extracted size | ≈ 81 MB (2,748 files), compared with ≈ 1 GB for a server-side `npm install` |
 | Node.js | **20.20.2** (Classic Node.js App). Any version from 20.9 up works. |
-| Memory, measured on Node 20.20.2 with a 384 MB heap | ≈ 180 MB after start-up and first page views; **peak ≈ 303 MB** during a full test run (admin, uploads, maps, all pages) |
+| Memory (Linux: AlmaLinux 8, glibc 2.28, 1 GB / 1 CPU, Node 20.20.2, 384 MB heap, `MALLOC_ARENA_MAX=2`) | **peak ≈ 360 MB** during a full test run (all pages, image optimisation, admin, uploads, video); ≈ 310–330 MB afterwards. Without `MALLOC_ARENA_MAX=2`: peak ≈ 660 MB. |
 | Database | MySQL 8.0+ or MariaDB 10.6+ (`database/gharo-properties.sql`) |
 | Platform | Linux x64 with glibc ≥ 2.28 (CloudLinux / AlmaLinux 8 or newer) |
 
@@ -67,6 +67,7 @@ On the same page → **Environment variables** → **Save**:
 | `UPLOAD_DIR` | `/home/cpaneluser/gharo-uploads` |
 | `DB_CONNECTION_LIMIT` | `3` |
 | `NODE_OPTIONS` | `--max-old-space-size=384`. This keeps the app well inside 1 GB; tested with this exact limit. |
+| `MALLOC_ARENA_MAX` | `2`. **Important on Linux:** it stops the image library from fragmenting memory. Measured peak 360 MB with it, 660 MB without. |
 | `GOOGLE_MAPS_API_KEY`, `GOOGLE_MAPS_EMBED_API_KEY`, `GOOGLE_PLACES_API_KEY` | optional: domain-restricted browser keys (see step 8). Without them, the open-data maps are used automatically. |
 | `SMTP_HOST` … `ENQUIRY_TO_EMAIL` | optional: enquiry emails (see `.env.example`) |
 
